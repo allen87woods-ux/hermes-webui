@@ -686,7 +686,10 @@ def _pending_push_store(event: str, data: dict, phone_live: bool) -> None:
         })
         entries = entries[-_PENDING_PUSH_MAX:]
         _pending_push_write(entries)
-    logger.warning(
+    # INFO, not WARNING (2026-11-23): parking is by design — the event is queued and replayed to
+    # the next subscriber — so this line carried no actionable signal and ~164/day of it crowded
+    # the real-warning count in every daily audit. Behaviour below is unchanged.
+    logger.info(
         "TSK-135: %s broadcast reached 0 subscribers; parked for replay "
         "(session_id=%s, phone_live=%s)", event,
         (data or {}).get("session_id", "?"), bool(phone_live),
