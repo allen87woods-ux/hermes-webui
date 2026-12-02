@@ -511,10 +511,46 @@ def _ensure_state_db_row(db, session_id: str, profile: Optional[str] = None) -> 
         return False
 
 
+def _flag_setter(db, attr: str):
+    """Return a ``(session_id, value) -> bool`` writer for one pin/archive flag.
+
+    Local patch #28 (2026-12-02). ``hermes_state.SessionDB`` now carries only an
+    allowlist of methods and routes every other attribute through a
+    ``__getattr__`` that RAISES ``AttributeError``. ``set_session_pinned`` and
+    ``set_session_archived`` are not on that allowlist, so both lookups below
+    raised, ``sync_session_flags`` swallowed the exception at DEBUG, and the
+    mirror silently stopped writing anything: the WebUI sidecar said
+    ``archived: true`` while state.db stayed at 0. The inbound watcher
+    (``GatewayWatcher._adopt_db_flags``) treats state.db as authoritative on a
+    boot sweep, so it adopted that stale 0 back over the sidecar and the
+    conversation reappeared -- repeatedly, once per watcher (re)start. The
+    store keeps both writers, so prefer it and keep the old facade as the
+    fallback for older agent builds.
+    """
+    store = getattr(getattr(db, "_store", None), "sessions", None)
+    if store is not None:
+        if attr == "pinned":
+            setter = getattr(store, "set_pinned", None)
+            if setter is not None:
+                return lambda sid, value: bool(setter(sid, bool(value)))
+        else:
+            setter = getattr(store, "set_archived", None)
+            if setter is not None:
+                # The store returns ArchiveChange(changed=...) -- changed is True
+                # whenever the lineage held rows, i.e. the write matched.
+                return lambda sid, value: bool(getattr(setter(sid, bool(value)), "changed", False))
+    facade = getattr(db, "set_session_pinned" if attr == "pinned" else "set_session_archived", None)
+    return facade
+
+
 def _write_flag(db, session_id: str, attr: str, value: bool,
                 profile: Optional[str] = None) -> bool:
     """Write one flag, materializing the row first if the session has none."""
-    setter = db.set_session_pinned if attr == "pinned" else db.set_session_archived
+    setter = _flag_setter(db, attr)
+    if setter is None:
+        logger.warning("state_sync: this agent build exposes no %s writer; "
+                       "%s not mirrored for %s", attr, attr, session_id)
+        return False
     for attempt in ("write", "materialize+retry"):
         if setter(session_id, value):
             _record_push(session_id, attr, bool(value))
