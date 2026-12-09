@@ -304,7 +304,7 @@ def loaded_agent_revision_banner() -> str:
     revision = _read_checkout_head(Path(_AGENT_DIR))
     if revision is None:
         return f"{_AGENT_DIR} (not a git work tree; revision guard disabled)"
-    return f"{_AGENT_DIR} @ {revision[:12]} (in-place reload armed on demand)"
+    return f"{_AGENT_DIR} @ {revision[:12]} (manual restart on revision change)"
 
 
 _AGENT_SOURCE_DIR: Path | None = None
