@@ -13451,6 +13451,11 @@ def _session_db_is_open(session_db) -> bool:
     """
     if session_db is None:
         return False
+    # New persistence stand-in (reland-20261124): liveness = an attached _store
+    # handle (None once close() detaches it). Legacy SessionDB had a live
+    # sqlite _conn instead. Both are checked so either ABI answers correctly.
+    if getattr(session_db, "_store", None) is not None:
+        return True
     return getattr(session_db, "_conn", None) is not None
 
 
@@ -13496,6 +13501,14 @@ def _adopt_session_db_for_cached_agent(agent, new_session_db):
                 exc_info=True,
             )
     agent._session_db = new_session_db
+    # Rebinding the SessionDB orphans the persistence handle the agent borrowed
+    # at construction (agent.persistence = old session_db._store); point it at
+    # the new store so the next turn's lease admission does not read a closed
+    # handle ("persistence handle used after close", reland-20261124).
+    try:
+        agent.persistence = getattr(new_session_db, "_store", None)
+    except Exception:
+        logger.debug("Failed to rebind persistence handle in adopt helper", exc_info=True)
     return new_session_db
 
 
