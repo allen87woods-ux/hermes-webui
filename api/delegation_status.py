@@ -92,7 +92,7 @@ def _memory_live_probe(session_id: str) -> bool | None:
     if not session_id:
         return None
     try:
-        from tools.async_delegation import has_live_for_session
+        from agent.subagents.background import has_live_for_session
 
         return bool(has_live_for_session(origin_ui_session_id=session_id))
     except Exception:

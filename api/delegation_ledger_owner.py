@@ -151,7 +151,7 @@ _DEFAULT_REPLAY_AGE_CAP_S = 48 * 3600.0
 
 def _replay_age_cap() -> float:
     try:
-        from tools.async_delegation import _MAX_COMPLETION_REPLAY_AGE_S
+        from agent.subagents.background import _MAX_COMPLETION_REPLAY_AGE_S
 
         return float(_MAX_COMPLETION_REPLAY_AGE_S)
     except Exception:
@@ -276,7 +276,7 @@ def pending_webui_completions(home: Path, *, now: float | None = None) -> tuple[
     finally:
         conn.close()
     try:
-        from tools.async_delegation import redact_completion_event
+        from agent.subagents.redaction import redact_completion_event
     except Exception:
         redact_completion_event = None
     now = time.time() if now is None else now

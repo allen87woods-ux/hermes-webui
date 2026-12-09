@@ -79,7 +79,7 @@ def _restore_ledger(home: Path | None, target_queue: Any) -> None:
     and the claim stays the only cross-process gate.
     """
     if home is None or _is_launch_ledger(home):
-        from tools.async_delegation import restore_undelivered_completions
+        from agent.subagents.background import restore_undelivered_completions
 
         with ledger_home_scope(home):
             restore_undelivered_completions(target_queue)
@@ -484,7 +484,7 @@ def schedule_async_delegation_claim_retry(
             )
         ledger_home = owner.home
     try:
-        from tools.async_delegation import get_durable_delegation
+        from agent.subagents.background import get_durable_delegation
 
         with ledger_home_scope(ledger_home):
             durable = get_durable_delegation(delegation_id)
@@ -503,7 +503,7 @@ def schedule_async_delegation_claim_retry(
     # (tools.async_delegation._offered). This drain discarded its copy, so hand the
     # offer back or the restore sweep below skips the still-pending row.
     try:
-        from tools.async_delegation import return_completion_offer
+        from agent.subagents.background import return_completion_offer
     except (ImportError, AttributeError):
         return_completion_offer = None
     if callable(return_completion_offer):
@@ -599,7 +599,7 @@ def claim_async_delegation_delivery(
         return None
 
     try:
-        from tools.async_delegation import (
+        from agent.subagents.background import (
             claim_event_delivery,
             complete_event_delivery,  # noqa: F401 - capability contract probe
             release_event_delivery,  # noqa: F401 - capability contract probe
@@ -637,7 +637,7 @@ def claim_async_delegation_delivery(
 def _mark_legacy_async_delivery_complete(delegation_id: str) -> bool:
     """Acknowledge completion through progressively older core APIs."""
     try:
-        from tools import async_delegation as async_delivery
+        from agent.subagents import background as async_delivery
     except Exception:
         return False
 
@@ -675,7 +675,7 @@ def complete_async_delegation_delivery(
     _forget_replay_offer(claim.delegation_id)
     with ledger_home_scope(claim.ledger_home):
         if claim.durable:
-            from tools.async_delegation import complete_event_delivery
+            from agent.subagents.background import complete_event_delivery
 
             try:
                 complete_event_delivery(evt, claim.claim_id)
@@ -729,7 +729,7 @@ def release_async_delegation_delivery(
     """
     try:
         if claim.durable:
-            from tools.async_delegation import release_event_delivery
+            from agent.subagents.background import release_event_delivery
 
             with ledger_home_scope(claim.ledger_home):
                 if retryable and _release_accepts_retryable(release_event_delivery):
