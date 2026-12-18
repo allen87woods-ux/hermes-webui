@@ -26,6 +26,22 @@
       ]
     }
   ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": ["image/*", "application/pdf", "text/*", "application/json", "audio/*", "video/*"]
+        }
+      ]
+    }
+  },
   "icons": [
     {
       "src": "static/favicon.svg",

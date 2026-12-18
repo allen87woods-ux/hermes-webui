@@ -154,6 +154,50 @@ async function _finalizeComposerPrefillOnBoot(prefillIntent){
     _consumeComposerPrefillParamsFromLocation();
   }
   await _applyComposerPrefillOnBoot(prefillIntent);
+  try{ await _consumePwaShareTargetPayloadOnBoot(); }catch(_){}
+}
+
+// PWA share-target intake (Android share sheet → Hermes): static/sw.js stashes
+// the shared title/text/url/files in the shell cache and redirects to ?share=1.
+// Consume (and clear) the stash once the composer is ready.
+async function _consumePwaShareTargetPayloadOnBoot(){
+  let params;
+  try{ params=new URLSearchParams(location.search||''); }catch(_){ return false; }
+  if(params.get('share')!=='1') return false;
+  try{ params.delete('share'); const qs=params.toString(); history.replaceState(history.state,'',location.pathname+(qs?'?'+qs:'')+location.hash); }catch(_){}
+  if(typeof caches==='undefined') return false;
+  try{
+    const keys=await caches.keys();
+    const cacheName=keys.find(k=>k.startsWith('hermes-shell-'));
+    if(!cacheName) return false;
+    const cache=await caches.open(cacheName);
+    const base=document.baseURI||location.href;
+    const metaUrl=new URL('__hermes_share_inbox__/meta', base).href;
+    const metaResp=await cache.match(metaUrl);
+    if(!metaResp) return false;
+    let meta=null; try{ meta=await metaResp.json(); }catch(_){}
+    if(!meta) return false;
+    const files=[];
+    const fileInfo=Array.isArray(meta.files)?meta.files:[];
+    for(let i=0;i<fileInfo.length;i++){
+      const u=new URL('__hermes_share_inbox__/file/'+i, base).href;
+      const r=await cache.match(u);
+      if(!r) continue;
+      const blob=await r.blob();
+      const info=fileInfo[i]||{};
+      try{ files.push(new File([blob], info.name||('shared-file-'+i), {type:info.type||blob.type||'', lastModified:info.lastModified||Date.now()})); }catch(_){}
+    }
+    try{ await cache.delete(metaUrl); for(let i=0;i<fileInfo.length;i++) await cache.delete(new URL('__hermes_share_inbox__/file/'+i, base).href); }catch(_){}
+    const ta=document.getElementById('msg');
+    const text=[String(meta.text||'').trim(), String(meta.url||'').trim()].filter(Boolean).join('\n');
+    if(text && ta){
+      ta.value = ta.value ? (ta.value.replace(/\s+$/,'')+'\n'+text) : text;
+      try{ ta.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){}
+    }
+    if(files.length && typeof addFiles==='function') addFiles(files);
+    if(ta){ try{ ta.focus(); }catch(_){} }
+    return true;
+  }catch(e){ console.warn('[share] consume failed', e); return false; }
 }
 
 // Mobile navigation.

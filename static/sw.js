@@ -77,6 +77,42 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// PWA share-target intake: Android Chrome posts the shared payload here
+// (multipart/form-data). Stash it in the shell cache, then 303-redirect to the
+// app with ?share=1; static/boot.js consumes and clears the stash on boot.
+const PWA_SHARE_INBOX = '__hermes_share_inbox__/';
+
+async function handlePwaShareTarget(request) {
+  const redirectUrl = new URL('./?share=1', self.registration.scope).href;
+  try {
+    const form = await request.formData();
+    const files = form.getAll('files').filter((f) => f && typeof f === 'object' && typeof f.size === 'number');
+    const meta = {
+      title: String(form.get('title') || ''),
+      text: String(form.get('text') || ''),
+      url: String(form.get('url') || ''),
+      files: files.map((f) => ({
+        name: f.name || 'shared-file',
+        type: f.type || '',
+        size: f.size,
+        lastModified: f.lastModified || Date.now(),
+      })),
+    };
+    const cache = await caches.open(CACHE_NAME);
+    const metaUrl = new URL(PWA_SHARE_INBOX + 'meta', self.registration.scope).href;
+    await cache.put(new Request(metaUrl), new Response(JSON.stringify(meta), {
+      headers: { 'Content-Type': 'application/json' },
+    }));
+    for (let i = 0; i < files.length; i++) {
+      const fileUrl = new URL(PWA_SHARE_INBOX + 'file/' + i, self.registration.scope).href;
+      await cache.put(new Request(fileUrl), new Response(files[i]));
+    }
+  } catch (err) {
+    console.warn('[sw] share-target failed:', err);
+  }
+  return Response.redirect(redirectUrl, 303);
+}
+
 // Fetch strategy:
 // - API calls (/api/*, /stream) → always network (never cache)
 // - Login assets → always network (never cache stale auth code)
@@ -88,6 +124,13 @@ self.addEventListener('fetch', (event) => {
 
   // Never intercept cross-origin requests
   if (url.origin !== self.location.origin) return;
+
+  // PWA share-target POST from the Android share sheet — before any of the
+  // static/caching rules, and never a navigate request.
+  if (event.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
+    event.respondWith(handlePwaShareTarget(event.request));
+    return;
+  }
 
   // Never intercept the service worker script itself. Returning a cached sw.js
   // prevents the browser from seeing a new cache version after local patches.
