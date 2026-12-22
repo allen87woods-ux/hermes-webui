@@ -640,7 +640,8 @@ def _flag_setter(db, attr: str):
     store keeps both writers, so prefer it and keep the old facade as the
     fallback for older agent builds.
     """
-    store = getattr(getattr(db, "_store", None), "sessions", None)
+    store = (getattr(getattr(db, "_store", None), "sessions", None)
+             or getattr(getattr(db, "_handle", None), "sessions", None))
     if store is not None:
         if attr == "pinned":
             setter = getattr(store, "set_pinned", None)

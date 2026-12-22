@@ -68,6 +68,28 @@ class _EmptyDb:
         raise AttributeError(name)
 
 
+class _HandleDb:
+    """``_StoreStateDB`` shape (local patch #30): the store handle is ``_handle``, not ``_store``.
+
+    ``_get_state_db`` returns this wrapper when the agent's legacy SessionDB lacks the
+    verbs it needs; patch #28 only looked at ``_store`` so the writer resolved to None
+    and every archive stayed in the sidecar until the next boot sweep reverted it.
+    """
+
+    def __init__(self):
+        self._handle = _Store()
+
+    def __getattr__(self, name):
+        raise AttributeError(name)
+
+
+def test_store_state_db_handle_resolves_through_handle():
+    db = _HandleDb()
+    assert _resolved(db, "pinned")("sid", True) is True
+    assert _resolved(db, "archived")("sid", True) is True
+    assert db._handle.sessions.calls == [("pinned", "sid", True), ("archived", "sid", True)]
+
+
 def _resolved(db, attr):
     from api.state_sync import _flag_setter
 
